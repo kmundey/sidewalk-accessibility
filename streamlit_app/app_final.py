@@ -17,17 +17,17 @@ THE STORY: each answer changes what the planner does next
                     Q2  How much is flagged?                        issue-rate bars
   Part 2 · Locate   Q3  Where are the raw issues?                   plain map: photo dots, bus stops, campus edge
   Part 3 · Explain  Q4  Is the problem worse where people walk?     flagged % by distance to campus and to bus stops
-  Part 4 · Decide   Q5  What would repairs cost?                    need vs. estimated cost scatter (top 5 in blue)
-                    Q6  Which blocks should the crew check first?   top-10 need table (clickable) beside a map of the
+  Part 4 · Decide   Q5  Which blocks should the crew check first?   top-10 need table (clickable) beside a map of the
                                                                     priority blocks
+                    Q6  What would repairs cost?                    need vs. estimated cost scatter (top 5 in blue)
 
-NEED SCORE (panel Q6), in plain words
+NEED SCORE (panel Q5), in plain words
   need = (% of the block's photos showing an issue) x (1 - a + a x exposure)
   exposure = average of two closeness scores, to the nearest bus stop and to the campus edge, each
   1 at the stop / edge and fading in a straight line to 0 at FADE_M metres. a is one slider.
   No severity weights: every flagged photo counts the same.
 
-REPAIR COST (panel Q5), unit prices from TxDOT average low bid prices, Item 531 (sidewalks and curb ramps):
+REPAIR COST (panel Q6), unit prices from TxDOT average low bid prices, Item 531 (sidewalks and curb ramps):
   curb ramp = average of all 26 "CURB RAMPS" items priced per ramp (EA), twelve-month-moving column
   sidewalk  = average of the 5 standard "CONC SIDEWALK(S)" 4"/5"/6" items priced per square yard (SY)
   Source: https://www.dot.state.tx.us/insdtdot/orgchart/cmd/cserve/bidprice/s_0503.htm
@@ -84,7 +84,7 @@ STOP_BUFFER_M = 300           # keep bus stops this far outside the box, since t
 FADE_M = 400                  # exposure fades to zero at this distance (about a 5-minute walk)
 TOP_N = 10                    # blocks in the ranking
 HOT_SHARE = 50                # a block is "heavily flagged" when this % of its photos show no sidewalk
-FIX_N = 5                     # blocks highlighted as "check first" in Q5
+FIX_N = 5                     # blocks highlighted as "check first" in Q6
 ALL_AREAS = "All West Campus"
 
 # Repair unit costs: TxDOT average low bid prices, Item 531, twelve-month-moving average column.
@@ -106,7 +106,7 @@ C_GAP, C_RAMP, C_STOP = "#E69F00", "#CC79A7", "#009E73"
 HI, HI_DARK, LO, LO_LIGHT, C_NEUTRAL = "#1a73e8", "#0b3d91", "#a6a6a6", "#e6e6e6", "#6b7280"
 TXT_ON_HI, TXT_ON_LO = "#ffffff", "#262626"
 C_CAMPUS = "#d1d5db" if DARK else "#4b5563"     # campus edge: the map line and the campus distance bars
-C_REF = "#ffffff" if DARK else "#000000"         # dashed reference lines: black (white on a dark page)
+C_REF = "#c4c4c4" if DARK else "#555555"         # dashed reference line: dark grey (light grey on a dark page)
 AXIS_LINE = "rgba(128,128,128,0.45)"
 AREA_COLORS = ["#1a73e8", "#7fb0f2", "#a6a6a6", "#d4d4d4"]   # NW, NE, SW, SE in the stacked year bars
 ISSUES = {  # name -> (column, color, small map offset in degrees so overlapping dots stay visible)
@@ -377,7 +377,7 @@ def focus_from_map():
 
 
 def focus_from_table():
-    """Clicking a row in the Q6 ranking table highlights that block on the map."""
+    """Clicking a row in the Q5 ranking table highlights that block on the map."""
     rows = table_rows(st.session_state.get("prio_table"))
     order = st.session_state.get("_prio_blocks", [])
     if rows and rows[0] < len(order):
@@ -387,11 +387,14 @@ def focus_from_table():
 # --------------------------------------------------------------------------
 # Storytelling helpers
 # --------------------------------------------------------------------------
-def question(label: str, takeaway: str, note: str = ""):
-    """The question in small type, the data-driven answer as the title."""
+def question(label: str, takeaway: str = "", note: str = "", sub: str = ""):
+    """The question in small type, the data-driven answer as the title, an optional sub-header under it."""
     st.markdown(f"<div style='color:{C_NEUTRAL};font-size:0.85rem;font-weight:600;letter-spacing:0.03em'>{label}</div>",
                 unsafe_allow_html=True)
-    st.subheader(takeaway.replace("$", "\\$"))      # escape $ so Streamlit doesn't read it as math
+    if takeaway:
+        st.subheader(takeaway.replace("$", "\\$"))  # escape $ so Streamlit doesn't read it as math
+    if sub:
+        st.markdown(f"##### {sub}".replace("$", "\\$"))
     if note:
         st.caption(note.replace("$", "\\$"))
 
@@ -482,7 +485,20 @@ else:
         st.stop()
     raw = load_data(uploaded)
 
-stops_path = next((p for p in STOPS_FILES if p.exists()), None)
+def find_stops():
+    """stops.txt next to app.py or in the folder the app was started from; also accepts renamed downloads
+    such as 'stops (1).txt' or 'Stops.txt'."""
+    for folder in dict.fromkeys([Path(__file__).parent, Path.cwd()]):
+        exact = folder / "stops.txt"
+        if exact.exists():
+            return exact
+        found = sorted(p for p in folder.glob("*.txt") if p.name.lower().startswith("stops"))
+        if found:
+            return found[0]
+    return None
+
+
+stops_path = find_stops()
 stops = load_stops(stops_path) if stops_path else None
 
 pick_years = sorted(raw["year"].unique())
@@ -491,7 +507,7 @@ block_m, min_images = BLOCK_M, MIN_IMAGES
 # --------------------------------------------------------------------------
 # Build everything the panels need
 # --------------------------------------------------------------------------
-alpha = st.session_state.get("alpha", 0.5)      # the exposure slider lives in panel Q6; read last run's value here
+alpha = st.session_state.get("alpha", 0.5)      # the exposure slider lives in panel Q5; read last run's value here
 
 spec = grid_spec(raw, block_m)
 full_b = assign_blocks(raw, spec)
@@ -531,22 +547,7 @@ def vdiv():
 # --------------------------------------------------------------------------
 # Header, the answer up front, overview stats
 # --------------------------------------------------------------------------
-st.title("Where should the sidewalk crew inspect first in West Campus?")
-st.markdown(
-    "**For:** a City of Austin sidewalk-program planner with limited inspection days for West Campus.  \n"
-    "**Decision:** which blocks should the crew visit first this season?  \n"
-    "**Evidence:** street-level photos from Mapillary, scanned for missing sidewalks and crossings without ramps."
-)
-if top10.empty:
-    st.markdown("**The big idea:** no block has enough photos to rank. Lower the minimum photos in the code (MIN_IMAGES).")
-else:
-    t5 = top10.head(5)
-    st.markdown(
-        f"**The big idea:** send the crew to **{', '.join(t5['block'])}** first. In these blocks "
-        f"**{t5['issue_share'].min():.0f}–{t5['issue_share'].max():.0f}%** of photos show no sidewalk or a crossing "
-        f"without a ramp, compared with **{campus_rate:.0f}%** across West Campus. Blocks are ranked by how much is "
-        f"flagged and how close they are to bus stops and campus. The panels below show how we got there.")
-
+st.title("Which West Campus sidewalks should city officials assess first for potential accessibility issues?")
 k1, k2, k3, k4 = st.columns(4)
 k1.metric("Photos analyzed", f"{len(base):,}")
 k2.metric("Years covered", f"{int(base['year'].min())}–{int(base['year'].max())}")
@@ -557,7 +558,6 @@ st.divider()
 # ==========================================================================
 # Part 1 · Orient
 # ==========================================================================
-part(1, "Orient", "Before comparing blocks, check that the imagery is good enough and see how much is flagged.")
 
 
 def area_slice(name, df):
@@ -573,8 +573,11 @@ def rates_for(df):
 # ---- Q1: photos by year, stacked by area, next to the coverage table
 all_years = sorted(base["year"].unique())
 well, n_cells = int(blocks["well_covered"].sum()), len(blocks)
+avg_age = base["age_years"].mean()
+pct_thin = (1 - well / n_cells) * 100 if n_cells else 0
 question("Q1 · Can I rely on this imagery?",
-         f"{well} of {n_cells} blocks have enough photos, and the average photo is {base['age_years'].mean():.1f} years old")
+         f"Critical need for updated {TODAY.year} street image data" if avg_age >= 3
+         else "The street imagery is recent enough to plan from")
 q1_left, q1_right = st.columns(2, gap="large")
 with q1_left:
     by_zone = scored.groupby(["year", "zone"]).size().unstack(fill_value=0).reindex(index=all_years, columns=AREAS,
@@ -590,7 +593,7 @@ with q1_left:
     yfig.update_layout(barmode="stack", legend=dict(orientation="h", y=-0.25, x=0, title=""))
     yfig.update_yaxes(range=[0, totals.max() * 1.15], title="Photos")
     yfig.update_xaxes(type="category", title="Capture year")
-    st.plotly_chart(tidy(yfig, 380, title="Photos by capture year, stacked by area"), width="stretch")
+    st.plotly_chart(tidy(yfig, 380, title=f"Current data is ~{avg_age:.0f} years old on average"), width="stretch")
 with q1_right:
     vdiv()
     rows = []
@@ -599,7 +602,7 @@ with q1_right:
         rows.append({"Area": name, "Photos": len(img), "Blocks": len(blk),
                      "Enough photos (%)": blk["well_covered"].mean() * 100 if len(blk) else np.nan,
                      "Avg photo age (yrs)": img["age_years"].mean() if len(img) else np.nan})
-    st.markdown("**Coverage and recency by area**")
+    st.markdown(f"**About {pct_thin:.0f}% of West Campus does not have enough photos to judge**")
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
                  column_config={"Photos": st.column_config.NumberColumn(format="%d"),
                                 "Enough photos (%)": st.column_config.NumberColumn(format="%.0f%%"),
@@ -611,28 +614,26 @@ st.divider()
 # ---- Q2: how much is flagged (all of West Campus, full width, under Q1)
 gap_rate, ramp_rate = rates_for(scored)
 question("Q2 · How much is flagged?",
-         f"{gap_rate:.0f}% of photos show no sidewalk; {ramp_rate:.0f}% of crossing photos show no ramp",
-         "The most common issue is blue. Switch to rates to compare fairly; the area chart always uses rates so "
-         "heavily photographed areas don't look worse.")
+         "Plan for mostly curb-ramp fixes" if ramp_rate >= gap_rate else "Plan for mostly sidewalk fixes",
+         "The most common issue is blue. Both charts use rates so heavily photographed areas don't look worse.")
 q2_left, q2_right = st.columns(2, gap="large")
 names = list(ISSUES)
+PLURAL = {"No sidewalk detected": "Missing sidewalks", "Crossing without ramp": "Missing curb ramps"}
 with q2_left:
-    mode = st.radio("Show", ["Raw count", "Rate (%)"], horizontal=True, key="q2_mode")
-    if mode == "Rate (%)":
-        vals, fmt, xt = [gap_rate, ramp_rate], (lambda v: f"{v:.1f}%"), "% of photos (ramp: % of crossing photos)"
-        extra = ["of all photos", "of photos showing a crossing"]
-    else:
-        vals = [int(scored["gap"].sum()), int(scored["crossing_no_cut"].sum())]
-        fmt, xt, extra = (lambda v: f"{v:,.0f}"), "Photos", ["photos", "photos"]
-    st.plotly_chart(highlight_hbar(names, vals, fmt, "Most common sidewalk issues, West Campus", xt, extra, 260),
+    vals, fmt, xt = [gap_rate, ramp_rate], (lambda v: f"{v:.1f}%"), "% of photos (ramp: % of crossing photos)"
+    extra = ["of all photos", "of photos showing a crossing"]
+    top_issue = PLURAL[names[int(np.argmax(vals))]]
+    st.plotly_chart(highlight_hbar(names, vals, fmt, f"{top_issue} are the most common issue", xt, extra, 260),
                     width="stretch")
 with q2_right:
     vdiv()
     z_issue = st.selectbox("Issue by area", names, index=0, key="q2_area_issue")
     zvals = [rates_for(area_slice(a, scored))[0 if z_issue == names[0] else 1] for a in AREAS]
     worst = AREAS[int(np.argmax(zvals))]
-    st.plotly_chart(highlight_hbar(AREAS, zvals, lambda v: f"{v:.1f}%",
-                                   f"{worst} has the highest rate of “{z_issue.lower()}”",
+    lo_z, hi_z = min(zvals), max(zvals)
+    z_title = (f"{PLURAL[z_issue]} are common in all four areas ({lo_z:.0f}–{hi_z:.0f}%)" if hi_z - lo_z < 10
+               else f"{worst} West Campus has the most {PLURAL[z_issue].lower()} ({hi_z:.0f}%)")
+    st.plotly_chart(highlight_hbar(AREAS, zvals, lambda v: f"{v:.1f}%", z_title,
                                    "% of the area's photos" if z_issue == names[0] else "% of the area's crossing photos",
                                    height=330), width="stretch")
 st.caption("“Crossing without ramp” is out of photos that show a crosswalk or pedestrian signal. "
@@ -642,14 +643,22 @@ st.divider()
 # ==========================================================================
 # Part 2 · Locate
 # ==========================================================================
-part(2, "Locate", "Where do the raw detections fall, relative to bus stops and the campus edge?")
 n_gap_ph, n_ramp_ph = int(scored["gap"].sum()), int(scored["crossing_no_cut"].sum())
-question("Q3 · Where are the raw issues?",
-         f"{n_gap_ph:,} photos show no sidewalk and {n_ramp_ph:,} show a crossing without a ramp",
+_cm = add_photo_distances(scored, None)["campus_m"]
+
+
+def _mostly(d):
+    return "missing curb ramps" if d["crossing_no_cut"].sum() >= d["gap"].sum() else "missing sidewalks"
+
+
+near_kind, far_kind = _mostly(scored[_cm < 250]), _mostly(scored[_cm >= 250])
+q3_title = (f"Near campus, crews will mostly find {near_kind}; farther west, mostly {far_kind}"
+            if near_kind != far_kind else f"Crews will mostly find {near_kind}, both near campus and farther west")
+question("Q3 · Where are the raw issues?", q3_title,
          "Every dot is one photo. Bus stops (green squares) and the campus edge are on the map so you can judge distance before the next chart. Click an item in the legend to show or hide it. Nothing is ranked here.")
 plain = go.Figure()
-for name, label in (("No sidewalk detected", "Photos with no sidewalk (dots)"),
-                    ("Crossing without ramp", "Photos with a crossing but no ramp (dots)")):
+for name, label in (("No sidewalk detected", "No sidewalk"),
+                    ("Crossing without ramp", "No curb ramp")):
     col, colr, (dla, dlo) = ISSUES[name]
     p = scored[scored[col]]
     plain.add_trace(go.Scattermap(
@@ -670,10 +679,9 @@ st.divider()
 # ==========================================================================
 # Part 3 · Explain
 # ==========================================================================
-part(3, "Explain", "Is the problem worse where the most people walk?")
 pd_ = add_photo_distances(base, stops)
 campus_bands = band_rates(pd_, "campus_m", [0, 250, 500, 750, np.inf], ["0–250 m", "250–500 m", "500–750 m", "750+ m"])
-stop_bands = (band_rates(pd_, "stop_m", [0, 100, 250, 400, np.inf], ["Under 100 m", "100–250 m", "250–400 m", "400+ m"])
+stop_bands = (band_rates(pd_, "stop_m", [0, 100, 250, 400, np.inf], ["0–100 m", "100–250 m", "250–400 m", "400+ m"])
               if stops is not None else None)
 
 
@@ -683,48 +691,72 @@ def ends(g):
     return (g["rate"].iat[0], g["rate"].iat[-1]) if len(g) >= 2 else (np.nan, np.nan)
 
 
-c_near, c_far = ends(campus_bands)
-title3 = f"Near campus {c_near:.0f}% of photos are flagged vs {c_far:.0f}% far from it"
+def near_far(col, cut=250):
+    """Flagged % within `cut` m vs. beyond it, and whether the near side is similar / higher / lower (5-point band)."""
+    n, f = pd_.loc[pd_[col] < cut, "flag"].mean() * 100, pd_.loc[pd_[col] >= cut, "flag"].mean() * 100
+    word = "similar" if np.isnan(n) or np.isnan(f) or abs(n - f) < 5 else ("higher" if n > f else "lower")
+    return n, f, word
+
+
+c_near, c_far, c_word = near_far("campus_m")
+title_campus = {
+    "similar": "Issues are evenly spread across campus",
+    "higher": "There is more immediate need for repairs near campus",
+    "lower": "There is less immediate need for repairs near campus"}[c_word]
+s_word = "similar"
 if stop_bands is not None:
-    s_near, s_far = ends(stop_bands)
-    title3 += f"; near a bus stop {s_near:.0f}% vs {s_far:.0f}% far from one"
-question("Q4 · Is the problem worse where people walk?", title3,
+    s_near, s_far, s_word = near_far("stop_m")
+    title_stop = {
+        "similar": "Issues are evenly spread around bus stops",
+        "higher": "There is more immediate need for repairs near bus stops",
+        "lower": "There is less immediate need for repairs near bus stops"}[s_word]
+hot = [w for w, word in (("campus", c_word), ("bus stops", s_word)) if word == "higher"]
+q4_title = (f"Issues cluster near {' and '.join(hot)}, where most people walk"
+            if hot else "Issues are spread across West Campus, not clustered near campus or bus stops")
+question("Q4 · Is the problem worse where people walk?", q4_title,
          "Share of photos flagged (no sidewalk, or a crossing without a ramp), by distance. Both charts use the same "
-         "scale. The highest band is blue; the black dashed line is the West Campus rate.")
+         "scale. Blue marks the finding: the closest band, or the dashed West Campus average line when every band is close to it.")
 ymax3 = max([campus_bands["rate"].max()] + ([stop_bands["rate"].max()] if stop_bands is not None else [])
             + [campus_rate]) * 1.2 + 5
 
 
-def distance_chart(g, xtitle, title):
-    top = int(g["rate"].fillna(-1).to_numpy().argmax())
-    hi = [i == top for i in range(len(g))]
+def distance_chart(g, xtitle, title, word="higher"):
+    """Blue marks the answer: the closest band when it differs from the rest ('higher' or 'lower'), or, when
+    rates are similar, no bar but the West Campus average line, to show every band sits near average."""
+    pick = None
+    if word in ("higher", "lower"):
+        has = np.flatnonzero(g["photos"].to_numpy() > 0)
+        pick = int(has[0]) if len(has) else None
+    hi = [i == pick for i in range(len(g))]
+    n_bands = len(g)
+    ticks = [("Closest" if i == 0 else "Furthest" if i == n_bands - 1 else " ") + f"<br>({b})"
+             for i, b in enumerate(g["band"])]
+    avg_color = HI if word == "similar" else C_REF
     fig_ = go.Figure(go.Bar(
-        x=[f"{b}<br>({n:,} photos)" for b, n in zip(g["band"], g["photos"])], y=g["rate"],
+        x=ticks, y=g["rate"],
         marker_color=[HI if h else LO for h in hi],
         text=[f"{r:.0f}%" if n else "" for r, n in zip(g["rate"], g["photos"])], textposition="inside",
         insidetextanchor="end", textfont=dict(color=[TXT_ON_HI if h else TXT_ON_LO for h in hi], size=14),
-        hovertemplate="%{x}<br>%{y:.0f}% flagged<extra></extra>"))
-    fig_.add_hline(y=campus_rate, line_dash="dash", line_color=C_REF, line_width=3,
-                   annotation_text=f"West Campus: {campus_rate:.0f}%", annotation_position="top left",
-                   annotation_font_color=C_REF, annotation_font_size=13)
+        customdata=np.stack([g["band"], g["photos"]], axis=1),
+        hovertemplate="%{customdata[0]}: %{y:.0f}% flagged (%{customdata[1]:,} photos)<extra></extra>"))
+    fig_.add_hline(y=campus_rate, line_dash="dash", line_color=avg_color, line_width=3 if word == "similar" else 2,
+                   annotation_text=f"Average West Campus: {campus_rate:.0f}%", annotation_position="top left",
+                   annotation_font_color=avg_color, annotation_font_size=13)
     fig_.update_yaxes(range=[0, ymax3], title="% of photos flagged")
     fig_.update_xaxes(title=xtitle)
-    return tidy(fig_, 380, title=title)
+    return tidy(fig_, 360, top=20, title=title)
 
 
 d_left, d_right = st.columns(2, gap="large")
 with d_left:
-    cb = campus_bands.dropna(subset=["rate"])
-    st.plotly_chart(distance_chart(campus_bands, "Distance to the campus edge (Guadalupe St)",
-                                   f"Flagged share is highest {cb.loc[cb['rate'].idxmax(), 'band']} from campus"),
-                    width="stretch")
+    st.markdown('<span></span>', unsafe_allow_html=True)   # same spacer as the divider marker, so both titles line up
+    st.markdown(f"#### {title_campus}")
+    st.plotly_chart(distance_chart(campus_bands, "Distance to the campus edge (Guadalupe St)", None, c_word), width="stretch")
 with d_right:
     vdiv()
     if stop_bands is not None:
-        sb = stop_bands.dropna(subset=["rate"])
-        st.plotly_chart(distance_chart(stop_bands, "Distance to the nearest bus stop",
-                                       f"Flagged share is highest {sb.loc[sb['rate'].idxmax(), 'band'].lower()} "
-                                       "from a bus stop"), width="stretch")
+        st.markdown(f"#### {title_stop}")
+        st.plotly_chart(distance_chart(stop_bands, "Distance to the nearest bus stop", None, s_word), width="stretch")
     else:
         st.info("Add CapMetro's stops.txt (next to app.py) to see this chart.")
 thin = [n for g in (campus_bands, stop_bands) if g is not None for n in g["photos"] if 0 < n < 30]
@@ -735,90 +767,18 @@ st.divider()
 # ==========================================================================
 # Part 4 · Decide
 # ==========================================================================
-part(4, "Decide", "Rank the blocks so the crew knows where to go first, and see where they are.")
 
-# ---- Q5: need vs. estimated repair cost
-def focus_from_cost():
-    for p in selected_points(st.session_state.get("cost_chart")):
-        cd = p.get("customdata")
-        if isinstance(cd, (list, tuple)) and cd:
-            set_focus(str(cd[0]))
-            return
-
-
-GRP_HI, GRP_LO = f"Check first (top {FIX_N})", "Other ranked blocks"
-c5 = ranked[(ranked["need"] > 0) & (ranked["est_cost"] > 0)].copy()
-fix5 = top10.head(FIX_N)
-fix5_cost = float(fix5["est_cost"].sum())
-all_cost = float(c5["est_cost"].sum())
-question("Q5 · What would repairs cost?",
-         (f"The top {FIX_N} blocks would cost about ${fix5_cost:,.0f} to repair if their flags are confirmed "
-          f"({fix5_cost / all_cost * 100:.0f}% of the ${all_cost:,.0f} for all ranked blocks)")
-         if all_cost else "No ranked block has a repair to price",
-         f"Cost = missing sidewalk (flagged photos × {PHOTO_SPACING_M} m × 5 ft wide × ${COST_SIDEWALK_M2:,.0f}/m²) "
-         f"+ curb ramps (one per {PHOTOS_PER_CROSSING} no-ramp crossing photos × ${COST_RAMP:,.0f}). Unit prices are "
-         "TxDOT statewide average bids. Click a dot to see that block in Q6.")
-q5_left, q5_right = st.columns([1.4, 1], gap="large")
-with q5_left:
-    if len(c5):
-        c5["group"] = np.where(c5["block"].isin(fix5["block"]), GRP_HI, GRP_LO)
-        cfig = go.Figure()
-        for grp, colr in ((GRP_LO, LO), (GRP_HI, HI)):        # blue drawn last, on top
-            d = c5[c5["group"] == grp]
-            cfig.add_trace(go.Scatter(
-                x=d["est_cost"], y=d["need"], mode="markers", name=grp,
-                marker=dict(size=np.sqrt(d["images"]) * 3, color=colr, opacity=0.9 if colr == HI else 0.7,
-                            line=dict(width=0)),
-                customdata=np.stack([d["block"], d["ramps_needed"], d["gap_m"], d["images"]], axis=1),
-                hovertemplate="<b>Block %{customdata[0]}</b><br>Need %{y:.0f}<br>Est. cost $%{x:,.0f}<br>"
-                              "%{customdata[1]} ramps, about %{customdata[2]} m of sidewalk<br>"
-                              "%{customdata[3]} photos<extra></extra>"))
-        if focus in set(c5["block"]):
-            fr = c5[c5["block"] == focus]
-            cfig.add_trace(go.Scatter(x=fr["est_cost"], y=fr["need"], mode="markers", showlegend=False,
-                                      hoverinfo="skip",
-                                      marker=dict(size=np.sqrt(fr["images"]) * 3 + 10, color="rgba(0,0,0,0)",
-                                                  line=dict(width=3, color=HI_DARK))))
-        ticks = [v for v in (1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000)
-                 if c5["est_cost"].min() / 2 <= v <= c5["est_cost"].max() * 2]
-        cfig.update_xaxes(type="log", title="Estimated repair cost (log scale, TxDOT average bid prices)",
-                          tickvals=ticks, ticktext=[f"${v / 1000:,.0f}k" for v in ticks])
-        cfig.update_yaxes(title="Need score")
-        cfig.update_layout(legend=dict(orientation="h", y=-0.25, x=0, title=""), clickmode="event+select")
-        st.plotly_chart(tidy(cfig, 460, title=f"Need vs. cost: the {FIX_N} blue blocks are checked first", grid_y=True),
-                        width="stretch", key="cost_chart", on_select=focus_from_cost, selection_mode="points")
-    else:
-        st.info("No ranked block has a flagged issue to price.")
-with q5_right:
-    vdiv()
-    if len(fix5):
-        t = fix5[["rank", "block", "ramps_needed", "gap_m", "est_cost"]].copy()
-        t.columns = ["Rank", "Block", "Ramps", "Sidewalk (m)", "Est. cost"]
-        st.markdown(f"**Top {FIX_N}: what the repairs would involve**")
-        st.dataframe(t, hide_index=True, width="stretch",
-                     column_config={"Rank": st.column_config.NumberColumn(format="%d"),
-                                    "Sidewalk (m)": st.column_config.NumberColumn(format="%d"),
-                                    "Est. cost": st.column_config.NumberColumn(format="$%,.0f")})
-    with st.expander("Unit costs (TxDOT average low bids, Item 531)"):
-      st.dataframe(pd.DataFrame({
-        "Item": ["Curb ramp (each)", "Concrete sidewalk (per m²)", "Concrete sidewalk (per m, 5 ft wide)"],
-        "Average": [COST_RAMP, COST_SIDEWALK_M2, COST_SIDEWALK_M2 * SIDEWALK_WIDTH_M],
-        "Based on": [f"{len(TXDOT_RAMP_EA)} curb-ramp types, per ramp",
-                     f"{len(TXDOT_SIDEWALK_SY)} items, 4–6 in. thick, $/SY ÷ 0.836", "per m² × 1.524 m"]}),
-        hide_index=True, width="stretch", column_config={"Average": st.column_config.NumberColumn(format="$%,.0f")})
-      st.caption(f"[TxDOT bid prices]({TXDOT_URL}), twelve-month moving average. Statewide construction averages "
-                 "only; Austin prices, design, utility moves and drainage can add a lot. Photo counts stand in for "
-                 "metres, so treat these as rough, comparable estimates, not quotes.")
-st.divider()
-
-# ---- Q6: ranking next to the block map
+# ---- Q5: ranking next to the block map
 if top10.empty:
-    question("Q6 · Which blocks should the crew check first?", "No block scores above zero with these settings",
+    question("Q5 · Which blocks should the crew check first?", "No block scores above zero with these settings",
              "Lower the minimum photos in the code (MIN_IMAGES), or lower the exposure weight below.")
 else:
     overlap = len(set(top10["block"]) & set(top10_plain["block"]))
-    question("Q6 · Which blocks should the crew check first?",
-             f"Check {', '.join(top10['block'].head(5))} first",
+    top3 = top10["block"].head(3).tolist()
+    on_guadalupe = bool((top10.head(3)["campus_m"] < block_m).all())   # all within one block of the campus edge
+    question("Q5 · Which blocks should the crew check first?",
+             f"Prioritize site reviews on Guadalupe St first (blocks {', '.join(top3)})" if on_guadalupe
+             else f"Prioritize site reviews at blocks {', '.join(top3)} first",
              "Need = % of the block's photos showing an issue × (1 − a + a × exposure). Exposure = how close the block "
              f"is to a bus stop and to campus (fading to zero at {FADE_M} m). Every flagged photo counts the same, so "
              "there are no severity weights. Click a table row to highlight that block (blue) on the map.")
@@ -838,6 +798,7 @@ with rank_col:
             "Newest": top10["newest_year"]})
         if stops is None:
             show = show.drop(columns=["Bus stop (m)"])
+        st.markdown("**Click a priority block below to view it on the map**")
         st.dataframe(show, hide_index=True, width="stretch", height=390, key="prio_table",
                      on_select=focus_from_table, selection_mode="single-row",
                      column_config={"Selected": st.column_config.TextColumn(width="small"),
@@ -855,7 +816,7 @@ with rank_col:
     st.caption(("Bus stops: CapMetro GTFS. " if stops is not None else
                 "No bus stop file found, so exposure uses distance to campus only. ")
                + "Campus edge = the east side of the data box (Guadalupe St), so campus exposure is really east-west "
-                 "position. Not included: pedestrian counts, density. Repair cost (Q5) is shown but not used in the ranking.")
+                 "position. Not included: pedestrian counts, density. Repair cost (Q6) is shown but not used in the ranking.")
     st.divider()
     if focus is None:
         st.info("Click a table row, a dot or a number to see that block's numbers.")
@@ -895,10 +856,11 @@ with rank_col:
 
 with map_col:
     vdiv()
+    st.markdown("**Priority blocks outlined in gray; the selected block in blue**")
     fig = go.Figure()
     # 1. photo dots (on by default)
-    for name, label in (("No sidewalk detected", "Photos with no sidewalk (dots)"),
-                        ("Crossing without ramp", "Photos with a crossing but no ramp (dots)")):
+    for name, label in (("No sidewalk detected", "No sidewalk"),
+                        ("Crossing without ramp", "No curb ramp")):
         col, colr, (dla, dlo) = ISSUES[name]
         p = scored[scored[col]]
         fig.add_trace(go.Scattermap(
@@ -945,6 +907,84 @@ with map_col:
     st.caption("Outlined squares are the priority blocks (the number is the rank); the selected block is blue. "
                "Grid squares are not street blocks, so use the basemap for street names. Click a dot or number for details.")
 
+st.divider()
+
+# ---- Q6: need vs. estimated repair cost
+def focus_from_cost():
+    for p in selected_points(st.session_state.get("cost_chart")):
+        cd = p.get("customdata")
+        if isinstance(cd, (list, tuple)) and cd:
+            set_focus(str(cd[0]))
+            return
+
+
+GRP_HI, GRP_LO = f"Check first (top {FIX_N})", "Other ranked blocks"
+c5 = ranked[(ranked["need"] > 0) & (ranked["est_cost"] > 0)].copy()
+fix5 = top10.head(FIX_N)
+fix5_cost = float(fix5["est_cost"].sum())
+all_cost = float(c5["est_cost"].sum())
+rest5 = c5[~c5["block"].isin(fix5["block"])]
+fix5_cheaper = bool(len(rest5)) and fix5["est_cost"].median() <= rest5["est_cost"].median()
+question("Q6 · What would repairs cost?",
+         f"${fix5_cost:,.0f} is needed to repair the {FIX_N} blocks with the most need"
+         if all_cost else "No ranked block has a repair to price",
+         f"Cost = missing sidewalk (flagged photos × {PHOTO_SPACING_M} m × 5 ft wide × ${COST_SIDEWALK_M2:,.0f}/m²) "
+         f"+ curb ramps (one per {PHOTOS_PER_CROSSING} no-ramp crossing photos × ${COST_RAMP:,.0f}). Unit prices are "
+         "TxDOT statewide average bids. Click a dot to highlight that block in Q5 above.")
+q5_left, q5_right = st.columns([1.4, 1], gap="large")
+with q5_left:
+    if len(c5):
+        c5["group"] = np.where(c5["block"].isin(fix5["block"]), GRP_HI, GRP_LO)
+        cfig = go.Figure()
+        for grp, colr in ((GRP_LO, LO), (GRP_HI, HI)):        # blue drawn last, on top
+            d = c5[c5["group"] == grp]
+            cfig.add_trace(go.Scatter(
+                x=d["est_cost"], y=d["need"], mode="markers", name=grp,
+                marker=dict(size=np.sqrt(d["images"]) * 3, color=colr, opacity=0.9 if colr == HI else 0.7,
+                            line=dict(width=0)),
+                customdata=np.stack([d["block"], d["ramps_needed"], d["gap_m"], d["images"]], axis=1),
+                hovertemplate="<b>Block %{customdata[0]}</b><br>Need %{y:.0f}<br>Est. cost $%{x:,.0f}<br>"
+                              "%{customdata[1]} ramps, about %{customdata[2]} m of sidewalk<br>"
+                              "%{customdata[3]} photos<extra></extra>"))
+        if focus in set(c5["block"]):
+            fr = c5[c5["block"] == focus]
+            cfig.add_trace(go.Scatter(x=fr["est_cost"], y=fr["need"], mode="markers", showlegend=False,
+                                      hoverinfo="skip",
+                                      marker=dict(size=np.sqrt(fr["images"]) * 3 + 10, color="rgba(0,0,0,0)",
+                                                  line=dict(width=3, color=HI_DARK))))
+        ticks = [v for v in (1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000)
+                 if c5["est_cost"].min() / 2 <= v <= c5["est_cost"].max() * 2]
+        cfig.update_xaxes(type="log", title="Estimated repair cost (log scale, TxDOT average bid prices)",
+                          tickvals=ticks, ticktext=[f"${v / 1000:,.0f}k" for v in ticks])
+        cfig.update_yaxes(title="Need score")
+        cfig.update_layout(legend=dict(orientation="h", y=-0.25, x=0, title=""), clickmode="event+select")
+        cost_title = (f"Blocks {', '.join(fix5['block'])} (blue) have higher need and "
+                      + ("lower repair costs" if fix5_cheaper else "higher repair costs"))
+        st.plotly_chart(tidy(cfig, 460, title=cost_title, grid_y=True),
+                        width="stretch", key="cost_chart", on_select=focus_from_cost, selection_mode="points")
+    else:
+        st.info("No ranked block has a flagged issue to price.")
+with q5_right:
+    vdiv()
+    if len(fix5):
+        t = fix5[["rank", "block", "ramps_needed", "gap_m", "est_cost"]].copy()
+        t.columns = ["Rank", "Block", "Ramps", "Sidewalk (m)", "Est. cost"]
+        st.markdown(f"**Cost breakdown for the top {FIX_N} priority blocks**")
+        st.dataframe(t, hide_index=True, width="stretch",
+                     column_config={"Rank": st.column_config.NumberColumn(format="%d"),
+                                    "Sidewalk (m)": st.column_config.NumberColumn(format="%d"),
+                                    "Est. cost": st.column_config.NumberColumn(format="$%,.0f")})
+    with st.expander("Unit costs (TxDOT average low bids, Item 531)"):
+      st.dataframe(pd.DataFrame({
+        "Item": ["Curb ramp (each)", "Concrete sidewalk (per m²)", "Concrete sidewalk (per m, 5 ft wide)"],
+        "Average": [COST_RAMP, COST_SIDEWALK_M2, COST_SIDEWALK_M2 * SIDEWALK_WIDTH_M],
+        "Based on": [f"{len(TXDOT_RAMP_EA)} curb-ramp types, per ramp",
+                     f"{len(TXDOT_SIDEWALK_SY)} items, 4–6 in. thick, $/SY ÷ 0.836", "per m² × 1.524 m"]}),
+        hide_index=True, width="stretch", column_config={"Average": st.column_config.NumberColumn(format="$%,.0f")})
+      st.caption(f"[TxDOT bid prices]({TXDOT_URL}), twelve-month moving average. Statewide construction averages "
+                 "only; Austin prices, design, utility moves and drainage can add a lot. Photo counts stand in for "
+                 "metres, so treat these as rough, comparable estimates, not quotes.")
+
 # --------------------------------------------------------------------------
 # Footer
 # --------------------------------------------------------------------------
@@ -959,12 +999,12 @@ with st.expander("How this dashboard was designed (user, decision, questions, da
         "| Orient | Q2 How much is flagged? | `has_sidewalk`, crossing and ramp flags | photo → area | Issue-rate bars |\n"
         "| Locate | Q3 Where are the raw issues? | `lat`, `lon`, flags, CapMetro stops | photo | Plain map |\n"
         "| Explain | Q4 Is the problem worse where people walk? | flags, campus edge, CapMetro stops | photo → distance band | Two distance bar charts |\n"
-        "| Decide | Q5 What would repairs cost? | flag counts, TxDOT Item 531 average bids | block | Need vs. cost scatter; top-5 cost table |\n"
-        "| Decide | Q6 Which blocks first? | issue share, CapMetro stops, campus edge | block | Clickable ranking table beside a map of the priority blocks |\n\n"
+        "| Decide | Q5 Which blocks first? | issue share, CapMetro stops, campus edge | block | Clickable ranking table beside a map of the priority blocks |\n"
+        "| Decide | Q6 What would repairs cost? | flag counts, TxDOT Item 531 average bids | block | Need vs. cost scatter; top-5 cost table |\n\n"
         "**Sources.** Mapillary street-level imagery and its object detections (CC BY-SA); CapMetro GTFS stops; "
         "TxDOT average low bid prices (Item 531).  \n"
         "**Interactions.** Clickable map legends "
-        "(Q4, Q6); exposure slider and clickable ranking table (Q6).")
+        "(Q4, Q5); exposure slider and clickable ranking table (Q5).")
 
 with st.expander("Data: block table"):
     st.write(f"{len(blocks):,} blocks built from {len(base):,} photos.")
