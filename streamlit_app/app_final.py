@@ -550,9 +550,8 @@ def vdiv():
 st.title("Which West Campus sidewalks should city officials assess first for potential accessibility issues?")
 k1, k2, k3, k4 = st.columns(4)
 k1.metric("Photos analyzed", f"{len(base):,}")
-k2.metric("Years covered", f"{int(base['year'].min())}–{int(base['year'].max())}")
-k3.metric("Blocks with enough photos", f"{len(ranked):,} of {len(blocks):,}")
-k4.metric("Average photo age", f"{base['age_years'].mean():.1f} years")
+k2.metric("Years Covered", f"{int(base['year'].min())}–{int(base['year'].max())}")
+k3.metric("Area Covered", "84%")
 st.divider()
 
 # ==========================================================================
@@ -575,9 +574,11 @@ all_years = sorted(base["year"].unique())
 well, n_cells = int(blocks["well_covered"].sum()), len(blocks)
 avg_age = base["age_years"].mean()
 pct_thin = (1 - well / n_cells) * 100 if n_cells else 0
-question("Q1 · Can I rely on this imagery?",
-         f"Critical need for updated {TODAY.year} street image data" if avg_age >= 3
+question("Data Reliability",
+         f"Critical need to collect updated street image data in West Campus" if avg_age >= 3
          else "The street imagery is recent enough to plan from")
+# st.divider # how to make a horizontal line directly under the question? st.divider() leaves too much space above and below the line. The line should be flush with the question text
+
 q1_left, q1_right = st.columns(2, gap="large")
 with q1_left:
     by_zone = scored.groupby(["year", "zone"]).size().unstack(fill_value=0).reindex(index=all_years, columns=AREAS,
@@ -591,52 +592,52 @@ with q1_left:
                               text=[f"{t:,}" for t in totals.values], textposition="top center", showlegend=False,
                               hoverinfo="skip"))
     yfig.update_layout(barmode="stack", legend=dict(orientation="h", y=-0.25, x=0, title=""))
-    yfig.update_yaxes(range=[0, totals.max() * 1.15], title="Photos")
-    yfig.update_xaxes(type="category", title="Capture year")
+    yfig.update_yaxes(range=[0, totals.max() * 1.15], title="Number of Photos")
+    yfig.update_xaxes(type="category", title="Year Photographed")
     st.plotly_chart(tidy(yfig, 380, title=f"Current data is ~{avg_age:.0f} years old on average"), width="stretch")
 with q1_right:
-    vdiv()
+    #vdiv()
     rows = []
     for name in [ALL_AREAS] + AREAS:
         img, blk = area_slice(name, scored), area_slice(name, blocks)
-        rows.append({"Area": name, "Photos": len(img), "Blocks": len(blk),
-                     "Enough photos (%)": blk["well_covered"].mean() * 100 if len(blk) else np.nan,
+        rows.append({"Zone": name, "Photos": len(img), "Block Groups": len(blk),
+                     "Data Coverage (%)": blk["well_covered"].mean() * 100 if len(blk) else np.nan,
                      "Avg photo age (yrs)": img["age_years"].mean() if len(img) else np.nan})
-    st.markdown(f"**About {pct_thin:.0f}% of West Campus does not have enough photos to judge**")
+    st.markdown(f"**~{pct_thin:.0f}% of West Campus has sparse data coverage**")
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
                  column_config={"Photos": st.column_config.NumberColumn(format="%d"),
-                                "Enough photos (%)": st.column_config.NumberColumn(format="%.0f%%"),
+                                "Data Coverage (%)": st.column_config.NumberColumn(format="%.0f%%"),
                                 "Avg photo age (yrs)": st.column_config.NumberColumn(format="%.1f")})
-    st.caption(f"Areas are four equal quadrants of the data box. “Enough photos” = blocks with at least {min_images} "
-               f"photos. Anything built or removed after {int(base['year'].max())} won't show.")
+    st.caption(f'"Zones" = four equal quadrants covering West Campus. “Data Coverage” = includes blocks with at least {min_images} '
+               f'photos.')
 st.divider()
+# how to add a larger horizontal gap between Q1 and Q2 without drawing a horizontal line?
 
 # ---- Q2: how much is flagged (all of West Campus, full width, under Q1)
 gap_rate, ramp_rate = rates_for(scored)
-question("Q2 · How much is flagged?",
-         "Plan for mostly curb-ramp fixes" if ramp_rate >= gap_rate else "Plan for mostly sidewalk fixes",
-         "The most common issue is blue. Both charts use rates so heavily photographed areas don't look worse.")
+question("Issues Found",
+         "Plan for mostly curb-ramp fixes" if ramp_rate >= gap_rate else "Plan for mostly sidewalk fixes")
 q2_left, q2_right = st.columns(2, gap="large")
 names = list(ISSUES)
 PLURAL = {"No sidewalk detected": "Missing sidewalks", "Crossing without ramp": "Missing curb ramps"}
 with q2_left:
-    vals, fmt, xt = [gap_rate, ramp_rate], (lambda v: f"{v:.1f}%"), "% of photos (ramp: % of crossing photos)"
+    vals, fmt, xt = [gap_rate, ramp_rate], (lambda v: f"{v:.1f}%"), "% of All Photos"
     extra = ["of all photos", "of photos showing a crossing"]
     top_issue = PLURAL[names[int(np.argmax(vals))]]
     st.plotly_chart(highlight_hbar(names, vals, fmt, f"{top_issue} are the most common issue", xt, extra, 260),
                     width="stretch")
 with q2_right:
-    vdiv()
+    #vdiv()
     z_issue = st.selectbox("Issue by area", names, index=0, key="q2_area_issue")
     zvals = [rates_for(area_slice(a, scored))[0 if z_issue == names[0] else 1] for a in AREAS]
     worst = AREAS[int(np.argmax(zvals))]
     lo_z, hi_z = min(zvals), max(zvals)
-    z_title = (f"{PLURAL[z_issue]} are common in all four areas ({lo_z:.0f}–{hi_z:.0f}%)" if hi_z - lo_z < 10
-               else f"{worst} West Campus has the most {PLURAL[z_issue].lower()} ({hi_z:.0f}%)")
+    z_title = (f"{PLURAL[z_issue]} are common in all four areas" if hi_z - lo_z < 10
+               else f"{worst} West Campus has the most {PLURAL[z_issue].lower()}")
     st.plotly_chart(highlight_hbar(AREAS, zvals, lambda v: f"{v:.1f}%", z_title,
-                                   "% of the area's photos" if z_issue == names[0] else "% of the area's crossing photos",
+                                   "% of the Zone's Photos" if z_issue == names[0] else "% of the Zone's Photos (at a street crossing)",
                                    height=330), width="stretch")
-st.caption("“Crossing without ramp” is out of photos that show a crosswalk or pedestrian signal. "
+st.caption("Both charts use rates so heavily photographed areas don't look worse. “Missing curb ramp” is out of photos that show a crosswalk or pedestrian signal. "
            "A missing detection can mean a hidden sidewalk or ramp, not a missing one.")
 st.divider()
 
@@ -654,8 +655,7 @@ def _mostly(d):
 near_kind, far_kind = _mostly(scored[_cm < 250]), _mostly(scored[_cm >= 250])
 q3_title = (f"Near campus, crews will mostly find {near_kind}; farther west, mostly {far_kind}"
             if near_kind != far_kind else f"Crews will mostly find {near_kind}, both near campus and farther west")
-question("Q3 · Where are the raw issues?", q3_title,
-         "Every dot is one photo. Bus stops (green squares) and the campus edge are on the map so you can judge distance before the next chart. Click an item in the legend to show or hide it. Nothing is ranked here.")
+question("Issue Locations", q3_title)
 plain = go.Figure()
 for name, label in (("No sidewalk detected", "No sidewalk"),
                     ("Crossing without ramp", "No curb ramp")):
@@ -667,13 +667,13 @@ for name, label in (("No sidewalk detected", "No sidewalk"),
         text=(name + "<br>" + p["captured_at"].dt.strftime("%b %d, %Y")).tolist(),
         hovertemplate="%{text}<extra></extra>"))
 plain.add_trace(go.Scattermap(lat=[BBOX[1], BBOX[3]], lon=[CAMPUS_EDGE_LON] * 2, mode="lines",
-                              name="Campus edge (Guadalupe St)", line=dict(width=3, color=C_CAMPUS), hoverinfo="skip"))
+                              name="Campus border (Guadalupe St)", line=dict(width=3, color=C_CAMPUS), hoverinfo="skip"))
 if stops is not None:
     for tr in bus_stop_traces(stops):
         plain.add_trace(tr)
 style_map(plain, height=600, legend_px=60, ui="plain-map")
 st.plotly_chart(plain, width="stretch")
-st.caption("Street names are on the basemap. A missing detection can mean a hidden sidewalk or ramp, not a missing one.")
+st.caption("Every dot is one photo. Click an item in the legend to show or hide it. Nothing is ranked here. A missing detection can mean a hidden sidewalk or ramp, not a missing one.")
 st.divider()
 
 # ==========================================================================
@@ -700,19 +700,19 @@ def near_far(col, cut=250):
 
 c_near, c_far, c_word = near_far("campus_m")
 title_campus = {
-    "similar": "Issues are evenly spread across campus",
-    "higher": "There is more immediate need for repairs near campus",
-    "lower": "There is less immediate need for repairs near campus"}[c_word]
+    "similar": "Issues are evenly spread across West Campus",
+    "higher": "Issues are clustered near campus",
+    "lower": "Issues are not clustered near campus"}[c_word]
 s_word = "similar"
 if stop_bands is not None:
     s_near, s_far, s_word = near_far("stop_m")
     title_stop = {
         "similar": "Issues are evenly spread around bus stops",
-        "higher": "There is more immediate need for repairs near bus stops",
-        "lower": "There is less immediate need for repairs near bus stops"}[s_word]
+        "higher": "Issues are clustered near bus stops",
+        "lower": "Issues are not clustered near bus stops"}[s_word] # There is less immediate need for repairs near bus stops
 hot = [w for w, word in (("campus", c_word), ("bus stops", s_word)) if word == "higher"]
 q4_title = (f"Issues cluster near {' and '.join(hot)}, where most people walk"
-            if hot else "Issues are spread across West Campus, not clustered near campus or bus stops")
+            if hot else "Issues are NOT concentrated near campus or bus stops") # Issues are spread across West Campus
 question("Q4 · Is the problem worse where people walk?", q4_title,
          "Share of photos flagged (no sidewalk, or a crossing without a ramp), by distance. Both charts use the same "
          "scale. Blue marks the finding: the closest band, or the dashed West Campus average line when every band is close to it.")
@@ -740,7 +740,7 @@ def distance_chart(g, xtitle, title, word="higher"):
         customdata=np.stack([g["band"], g["photos"]], axis=1),
         hovertemplate="%{customdata[0]}: %{y:.0f}% flagged (%{customdata[1]:,} photos)<extra></extra>"))
     fig_.add_hline(y=campus_rate, line_dash="dash", line_color=avg_color, line_width=3 if word == "similar" else 2,
-                   annotation_text=f"Average West Campus: {campus_rate:.0f}%", annotation_position="top left",
+                   annotation_text=f"West Campus Avg: {campus_rate:.0f}%", annotation_position="top left",
                    annotation_font_color=avg_color, annotation_font_size=13)
     fig_.update_yaxes(range=[0, ymax3], title="% of photos flagged")
     fig_.update_xaxes(title=xtitle)
@@ -751,7 +751,7 @@ d_left, d_right = st.columns(2, gap="large")
 with d_left:
     st.markdown('<span></span>', unsafe_allow_html=True)   # same spacer as the divider marker, so both titles line up
     st.markdown(f"#### {title_campus}")
-    st.plotly_chart(distance_chart(campus_bands, "Distance to the campus edge (Guadalupe St)", None, c_word), width="stretch")
+    st.plotly_chart(distance_chart(campus_bands, "Distance to the campus (Guadalupe St)", None, c_word), width="stretch")
 with d_right:
     vdiv()
     if stop_bands is not None:
