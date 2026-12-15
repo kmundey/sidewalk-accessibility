@@ -638,7 +638,7 @@ with q2_right:
     z_title = (f"{PLURAL[ramp_issue]} have similar rates across zones" if hi_z - lo_z < 10
                else f"{worst} has the most {PLURAL[ramp_issue].lower()}")
     st.plotly_chart(highlight_hbar(AREAS, zvals, lambda v: f"{v:.1f}%", z_title,
-                                   "% of street crossings without detected curb ramp",
+                                   "% of photos missing curb ramp detection",
                                    height=330), width="stretch")
 st.caption("Both charts use rates so heavily photographed areas don't look worse. “No curb ramp detected” is out of photos that show a crosswalk or pedestrian signal. "
            "A missing detection can mean a hidden sidewalk or ramp, not a missing one.")
@@ -754,7 +754,8 @@ with d_left:
     st.markdown(f"#### {title_campus}")
     st.plotly_chart(distance_chart(campus_bands, "Distance to campus (Guadalupe St)", None, c_word), width="stretch")
 with d_right:
-    vdiv()
+    #vdiv()
+    st.markdown('<span></span>', unsafe_allow_html=True)
     if stop_bands is not None:
         st.markdown(f"#### {title_stop}")
         st.plotly_chart(distance_chart(stop_bands, "Distance to nearest bus stop", None, s_word), width="stretch")
@@ -782,28 +783,27 @@ else:
 rank_col, map_col = st.columns([1.1, 1.1], gap="large")
 
 with rank_col:
-    st.slider("Weight your priority ranking: 0 favors blocks with the most issues, while 1 favors blocks closest to campus and bus stops",
+    st.slider("**Add a severity weight to the need score**: 1 prioritizes blocks closest to campus and bus stops, while 0 prioritizes raw issue counts",
               0.0, 1.0, 0.5, 0.1, key="alpha",
-              help="NEED SCORE = % of the block's photos showing an issue × exposure. Exposure = how close the block is to a bus stop and to campus.")
+              help="**NEED SCORE** = % of the block's photos showing an issue × exposure. **Exposure** = how close the block is to a bus stop and to campus. **Sensitivity**: The typical block's exposure is 0.32 (1 = at a bus stop and the campus edge).")
               #help="0 = rank only by how much is flagged. 1 = a block with no exposure scores zero.")
     if not top10.empty:
         st.session_state["_prio_blocks"] = top10["block"].tolist()
         show = pd.DataFrame({
-            "Selected": ["●" if bk == focus else "" for bk in top10["block"]],
+            #"Selected": ["●" if bk == focus else "" for bk in top10["block"]],
             "Rank": top10["rank"].astype(int), "Block": top10["block"], "Area": top10["zone"], "Need": top10["need"],
             "Photos flagged (%)": top10["issue_share"], "Bus stop (m)": top10["stop_m"],
             "Campus edge (m)": top10["campus_m"], "Est. cost": top10["est_cost"], "Photos": top10["images"],
             "Newest": top10["newest_year"]})
         if stops is None:
             show = show.drop(columns=["Bus stop (m)"])
-        st.markdown("**Click a priority block below to view it on the map**")
+        st.markdown("Click a priority block below to view it on the map")
         st.dataframe(show, hide_index=True, width="stretch", height=390, key="prio_table",
                      on_select=focus_from_table, selection_mode="single-row",
                      column_config={"Need Score": st.column_config.NumberColumn(format="%.0f"),
                                     "Photos flagged (%)": st.column_config.NumberColumn(format="%.0f%%"),
                                     "Bus stop (m)": st.column_config.NumberColumn(format="%.0f"),
                                     "Campus edge (m)": st.column_config.NumberColumn(format="%.0f")})
-        st.write(f"**Sensitivity:** The typical block's exposure is {ranked['exposure'].median():.2f} (1 = at a bus stop and the campus edge).")
         if ranked["exposure"].median() > 0.7:
             st.caption("Most blocks score high on exposure, so it barely separates them.")
     st.divider()
@@ -889,10 +889,10 @@ with map_col:
                 text=sel_row["rank"].astype(str), textfont=dict(size=12, color="white"), textposition="middle center",
                 marker=dict(size=24, color=HI), customdata=sel_row["block"].tolist(),
                 hovertemplate="Priority rank %{text}<br>Block %{customdata}<extra></extra>"))
-    style_map(fig, height=600, legend_px=100, ui="decision-map", clickable=True)
+    style_map(fig, height=600, legend_px=60, ui="decision-map", clickable=True)
     st.plotly_chart(fig, width="stretch", key="main_map", selection_mode="points", on_select=focus_from_map)
     st.caption("Outlined squares are the priority blocks (the number is the rank); the selected block is blue. "
-               "Grid squares are not street blocks, so use the basemap for street names. Click a dot or number for details.")
+               "Grid squares are not street blocks, so use the basemap for street names.")
 
 st.divider()
 
@@ -913,11 +913,8 @@ all_cost = float(c5["est_cost"].sum())
 rest5 = c5[~c5["block"].isin(fix5["block"])]
 fix5_cheaper = bool(len(rest5)) and fix5["est_cost"].median() <= rest5["est_cost"].median()
 question("Repair Costs",
-         f"Top {FIX_N} priority blocks cost ~${fix5_cost:,.0f} to repair"
-         if all_cost else "No ranked block has a repair to price",
-         f"Cost = missing sidewalk (flagged photos × {PHOTO_SPACING_M} m × 5 ft wide × ${COST_SIDEWALK_M2:,.0f}/m²) "
-         f"+ curb ramps (one per {PHOTOS_PER_CROSSING} no-ramp crossing photos × ${COST_RAMP:,.0f})."
-         " Click a dot to highlight that block in Q5 above.")
+         f"Top {FIX_N} priority blocks cost ~${fix5_cost:,.0f} total to repair"
+         if all_cost else "No ranked block has a repair to price")
 q5_left, q5_right = st.columns([1.4, 1], gap="large")
 with q5_left:
     if len(c5):
@@ -941,7 +938,7 @@ with q5_left:
                                                   line=dict(width=3, color=HI_DARK))))
         ticks = [v for v in (1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000)
                  if c5["est_cost"].min() / 2 <= v <= c5["est_cost"].max() * 2]
-        cfig.update_xaxes(type="log", title="Estimated repair cost (log scale, TxDOT average bid prices)",
+        cfig.update_xaxes(type="log", title="Estimated repair cost (log scale)",
                           tickvals=ticks, ticktext=[f"${v / 1000:,.0f}k" for v in ticks])
         cfig.update_yaxes(title="Need score")
         cfig.update_layout(legend=dict(orientation="h", y=-0.25, x=0, title=""), clickmode="event+select")
@@ -952,7 +949,7 @@ with q5_left:
     else:
         st.info("No ranked block has a flagged issue to price.")
 with q5_right:
-    vdiv()
+    #vdiv()
     if len(fix5):
         t = fix5[["rank", "block", "ramps_needed", "gap_m", "est_cost"]].copy()
         t.columns = ["Rank", "Block", "Ramps", "Sidewalk (m)", "Est. cost"]
@@ -962,6 +959,8 @@ with q5_right:
                                     "Sidewalk (m)": st.column_config.NumberColumn(format="%d"),
                                     "Est. cost": st.column_config.NumberColumn(format="$%,.0f")})
     with st.expander("Unit costs (TxDOT average low bids, Item 531)"):
+      st.markdown("Cost = missing sidewalk (flagged photos × 10 m × 5 ft wide × $63/m²) + curb ramps "
+                  "(one per 3 no-ramp crossing photos × $1,830).".replace("$", "\\$"))
       st.dataframe(pd.DataFrame({
         "Item": ["Curb ramp (each)", "Concrete sidewalk (per m²)", "Concrete sidewalk (per m, 5 ft wide)"],
         "Average": [COST_RAMP, COST_SIDEWALK_M2, COST_SIDEWALK_M2 * SIDEWALK_WIDTH_M],
