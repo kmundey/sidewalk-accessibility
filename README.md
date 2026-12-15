@@ -1,8 +1,6 @@
 # sidewalk-accessibility
 
-## [View the dashboard](https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/)
-
-## [Short presentation](https://drive.google.com/file/d/1TRfRa0icIdP7OZAhSWmgtH8-hAJCsQGV/view?usp=sharing)
+## View the [dashboard](https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/) and a [short presentation](https://drive.google.com/file/d/1TRfRa0icIdP7OZAhSWmgtH8-hAJCsQGV/view?usp=sharing)
 
 
 ## Data Processing
