@@ -791,17 +791,16 @@ with rank_col:
         st.session_state["_prio_blocks"] = top10["block"].tolist()
         show = pd.DataFrame({
             #"Selected": ["●" if bk == focus else "" for bk in top10["block"]],
-            "Rank": top10["rank"].astype(int), "Block": top10["block"], "Area": top10["zone"], "Need": top10["need"],
-            "Photos flagged (%)": top10["issue_share"], "Bus stop (m)": top10["stop_m"],
-            "Campus edge (m)": top10["campus_m"], "Est. cost": top10["est_cost"], "Photos": top10["images"],
-            "Newest": top10["newest_year"]})
+            "Rank": top10["rank"].astype(int), "Block": top10["block"], "Need Score": top10["need"],
+            "Photos w/ Issue (%)": top10["issue_share"], "Bus stop (m)": top10["stop_m"],
+            "Campus edge (m)": top10["campus_m"]})
         if stops is None:
             show = show.drop(columns=["Bus stop (m)"])
         st.markdown("Click a priority block below to view it on the map")
         st.dataframe(show, hide_index=True, width="stretch", height=390, key="prio_table",
                      on_select=focus_from_table, selection_mode="single-row",
                      column_config={"Need Score": st.column_config.NumberColumn(format="%.0f"),
-                                    "Photos flagged (%)": st.column_config.NumberColumn(format="%.0f%%"),
+                                    "Photos w/ Issue (%)": st.column_config.NumberColumn(format="%.0f%%"),
                                     "Bus stop (m)": st.column_config.NumberColumn(format="%.0f"),
                                     "Campus edge (m)": st.column_config.NumberColumn(format="%.0f")})
         if ranked["exposure"].median() > 0.7:
