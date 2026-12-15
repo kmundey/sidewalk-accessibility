@@ -1,6 +1,7 @@
 # sidewalk-accessibility
 I320D (data visualization) final project repository
 
+## View the dashboard here: https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/
 
 ## Data Processing
 
@@ -23,8 +24,3 @@ This notebook can be used to do some preliminary exploration of the data so we k
 * `Image_Summary.py` --> data inputted into the dashboard
 * `requirements.txt` --> required packages to run the dashboard
 * `stops.txt` --> locations of Austin CapMetro bus stops used for elements of the dashboard (source: [City of Austin](!https://catalog.data.gov/dataset/capmetro-gtfs))
-
-
-## View the dashboard 
-
-https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/
