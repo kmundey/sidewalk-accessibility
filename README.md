@@ -1,7 +1,8 @@
 # sidewalk-accessibility
-I320D (data visualization) final project repository
 
 ## View the dashboard here: https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/
+
+---
 
 ## Data Processing
 
@@ -17,6 +18,7 @@ Secondary cleaning step that copmresses individual observations into a single ob
 ### Optional: `src/verify.ipynb`
 This notebook can be used to do some preliminary exploration of the data so we know what we're working with and can get a summary of the data we have. Use as needed; add cells as needed.
 
+---
 
 ## Dashboard Building: `streamlit_app/`
 
