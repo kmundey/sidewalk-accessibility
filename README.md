@@ -1,12 +1,9 @@
 # sidewalk-accessibility
 
-## View the dashboard:
-https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/
+## [View the dashboard](https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/)
 
-## Short presentation:
-https://drive.google.com/file/d/1TRfRa0icIdP7OZAhSWmgtH8-hAJCsQGV/view?usp=sharing
+## [Short presentation](https://drive.google.com/file/d/1TRfRa0icIdP7OZAhSWmgtH8-hAJCsQGV/view?usp=sharing)
 
----
 
 ## Data Processing
 
@@ -22,7 +19,6 @@ Secondary cleaning step that copmresses individual observations into a single ob
 ### Optional: `src/verify.ipynb`
 This notebook can be used to do some preliminary exploration of the data so we know what we're working with and can get a summary of the data we have. Use as needed; add cells as needed.
 
----
 
 ## Dashboard Building: `streamlit_app/`
 
