@@ -1,40 +1,51 @@
 """
-West Campus Sidewalk Inspection Planner — merged dashboard
-===========================================================
+West Campus Sidewalk Inspection Dashboard
+=========================================
 
-Run it:
+Run:
     pip install streamlit pandas numpy plotly requests
-    streamlit run app.py
+    streamlit run app_final.py
 
-Put image_summary.csv (or Image_Summary.csv) and CapMetro's stops.txt next to this file, or upload them
-from the page if missing. Without stops.txt the exposure score uses distance to campus only.
+This Streamlit dashboard helps City of Austin sidewalk planners decide which West Campus
+blocks need field verification first. It combines Mapillary street imagery detections,
+CapMetro bus-stop locations, TxDOT construction cost averages, and an adjustable block
+priority score.
 
-USER      A City of Austin sidewalk-program planner with a limited number of field-inspection days for West Campus.
-DECISION  Which West Campus blocks should the inspection crew visit first this season?
+Dashboard contents
+------------------
+  Orient
+    Q1  Checks imagery reliability using photo counts by year and zone, block coverage,
+        and average photo age.
+    Q2  Summarizes missing-sidewalk and missing-curb-ramp detection rates overall and
+        by West Campus zone.
 
-THE STORY: each answer changes what the planner does next
-  Part 1 · Orient   Q1  Can I rely on this imagery?                 stacked year bars (by area) next to a coverage table
-                    Q2  How much is flagged?                        issue-rate bars
-  Part 2 · Locate   Q3  Where are the raw issues?                   plain map: photo dots, bus stops, campus edge
-  Part 3 · Explain  Q4  Is the problem worse where people walk?     flagged % by distance to campus and to bus stops
-  Part 4 · Decide   Q5  Which blocks should the crew check first?   top-10 need table (clickable) beside a map of the
-                                                                    priority blocks
-                    Q6  What would repairs cost?                    need vs. estimated cost scatter (top 5 in blue)
+  Locate
+    Q3  Maps individual flagged photos, the campus edge, and nearby CapMetro bus stops.
 
-NEED SCORE (panel Q5), in plain words
-  need = (% of the block's photos showing an issue) x (1 - a + a x exposure)
-  exposure = average of two closeness scores, to the nearest bus stop and to the campus edge, each
-  1 at the stop / edge and fading in a straight line to 0 at FADE_M metres. a is one slider.
-  No severity weights: every flagged photo counts the same.
+  Explain
+    Q4  Compares flagged-photo rates by distance from the campus edge and nearest bus stop.
 
-REPAIR COST (panel Q6), unit prices from TxDOT average low bid prices, Item 531 (sidewalks and curb ramps):
-  curb ramp = average of all 26 "CURB RAMPS" items priced per ramp (EA), twelve-month-moving column
-  sidewalk  = average of the 5 standard "CONC SIDEWALK(S)" 4"/5"/6" items priced per square yard (SY)
-  Source: https://www.dot.state.tx.us/insdtdot/orgchart/cmd/cserve/bidprice/s_0503.htm
+  Decide
+    Q5  Ranks blocks by need, with an exposure-weight slider, a clickable ranking table,
+        block details, and an interactive priority map.
+    Q6  Estimates repair costs and compares need with cost for the top-ranked blocks.
 
-STYLE: one highlight color. The answer in each chart is blue, everything else is grey, values are printed on the bars.
+Data setup
+----------
+Place image_summary.csv (or Image_Summary.csv) and CapMetro's stops.txt next to this file,
+or upload them when prompted. Without stops.txt, only the campus-distance part of exposure
+is available.
 
-Imagery and detections © Mapillary contributors, CC BY-SA. Bus stops: CapMetro GTFS.
+The need score is:
+    need = issue share x (1 - a + a x exposure)
+    exposure = average of closeness to the nearest bus stop and campus edge
+
+Closeness fades linearly from 1 to 0 over FADE_M metres. The exposure slider controls the
+weight a from 0 (raw issue share) to 1 (exposure-adjusted priority). Repair estimates use
+TxDOT average low-bid prices for Item 531; they are planning estimates, not quotes.
+
+Imagery and detections: Mapillary contributors, CC BY-SA.
+Bus stops: CapMetro GTFS.
 """
 
 from datetime import datetime
@@ -552,7 +563,8 @@ def vdiv():
 # --------------------------------------------------------------------------
 # Header, the answer up front, overview stats
 # --------------------------------------------------------------------------
-st.title("Which West Campus sidewalks should city officials assess first for potential accessibility issues?")
+st.title("Sidewalk Accessibility in West Campus")
+st.subheader("Which West Campus sidewalks should Austin city officials assess first for potential accessibility issues? [GitHub Repository](https://sidewalk-accessibility-6zczm8hkdyc2seabkbknbo.streamlit.app/)")
 k1, k2, k3, k4 = st.columns(4)
 k1.metric("Photos analyzed", f"{len(base):,}")
 k2.metric("Years Covered", f"{int(base['year'].min())}–{int(base['year'].max())}")
